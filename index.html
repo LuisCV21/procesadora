@@ -622,8 +622,14 @@ function sbGet(key){
 // simplemente nunca llega al navegador — se ve como si esos productos/notas
 // no existieran, sin ningún error visible. Se pagina de 1000 en 1000 hasta
 // que una página vuelve con menos de 1000 (ahí ya no hay más).
+// _sbLecturaOk: true SOLO si se leyeron todas las páginas sin error. Una lectura
+// fallida (WiFi inestable, 429, 5xx) devuelve el arreglo vacío/parcial igual que
+// una base vacía; quien decida "sembrar" valores por defecto debe revisar esta
+// bandera, o pisaría lo ya configurado (pasó el 9-nov y el 4-dic-2026).
+var _sbLecturaOk=false;
 function sbGetAllPagina(desde,acumulado){
   desde=desde||0;acumulado=acumulado||[];
+  if(desde===0)_sbLecturaOk=false;
   var PAGE=1000;
   return _trackOp(fetch(SB_URL+'/rest/v1/bodega_data?select=key,value&apikey='+SB_KEY,{
     headers:Object.assign({'Range-Unit':'items','Range':desde+'-'+(desde+PAGE-1)},SB_HEADERS)
@@ -631,11 +637,12 @@ function sbGetAllPagina(desde,acumulado){
     sbStatus(r.ok);
     return r.json();
   }).then(function(rows){
-    if(!Array.isArray(rows))return acumulado;
+    if(!Array.isArray(rows)){_sbLecturaOk=false;return acumulado;}
     acumulado=acumulado.concat(rows);
     if(rows.length===PAGE)return sbGetAllPagina(desde+PAGE,acumulado);
+    _sbLecturaOk=true;
     return acumulado;
-  }).catch(function(){sbStatus(false);return acumulado;});
+  }).catch(function(){_sbLecturaOk=false;sbStatus(false);return acumulado;});
 }
 function sbGetAllFilas(){return sbGetAllPagina(0,[]);}
 function sbGetAll(){
@@ -8083,7 +8090,8 @@ sbGetAllFilas()
         if(CUR_TAB)nav(CUR_TAB);
       }
     }
-    if(Array.isArray(rows))sembrarCatalogoTrasSincronizar(_remotoVacio,data);
+    // Solo con una lectura completa y con datos: una respuesta vacía casi siempre es una falla de red.
+    if(Array.isArray(rows)&&_sbLecturaOk&&rows.length>0)sembrarCatalogoTrasSincronizar(false,data);
     arrancarUnaVez(); // para usuarios sin datos locales
   })
   .catch(function(){

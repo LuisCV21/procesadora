@@ -175,3 +175,17 @@ Ahora los sembrados (mergeCatalogosNuevos y configurarProceso*) solo viven en
 memoria hasta que termina la primera lectura de Supabase
 (sembrarCatalogoTrasSincronizar); después solo guardan lo que Supabase de
 verdad no tiene. Pendiente: asegurarIdsProductos() sigue guardando al arrancar.
+
+# 2026-12-04: el sembrado seguía pisando reglas (una lectura fallida se tomaba por "base vacía")
+
+El arreglo del 12-nov corría `sembrarCatalogoTrasSincronizar(remotoVacio)` y trataba
+una respuesta vacía como base nueva. Pero `sbGetAllPagina` devuelve `[]` también
+cuando la lectura FALLA (WiFi inestable, 503, conexión cortada). Con la computadora
+de Jannet sin buena señal, al abrir el sistema se subieron ~92 productos y reglas por
+defecto: los productos se rechazaron por versión, pero las reglas de proceso (sin
+versión) se pisaron otra vez (Limpieza/Clasificación → Sargo S/Ordenar → Sargo Limpio).
+
+Ahora: `_sbLecturaOk` solo es true si se leyeron todas las páginas sin error, el
+sembrado solo corre con lectura completa y con datos, y ya no existe el caso
+"remoto vacío". Probado simulando 503, respuesta vacía y conexión cortada: 0
+escrituras de configuración (antes 92).
